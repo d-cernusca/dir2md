@@ -24,17 +24,21 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".next", "d
 BG_WINDOW = ("#F3F4F6", "#18181B")
 BG_SURFACE = ("#FFFFFF", "#232327")
 BG_INPUT = ("#FFFFFF", "#27272A")
+BG_INPUT_DISABLED = ("#E5E7EB", "#1F1F23")
 BG_DROPZONE = ("#F8FAFC", "#1E1E22")
 BG_ROW_SELECTED = ("#DBEAFE", "#1E3A5F")
 BORDER_SUBTLE = ("#D4D4D8", "#3F3F46")
+BORDER_DISABLED = ("#E4E4E7", "#2E2E32")
 TEXT_PRIMARY = ("#18181B", "#F4F4F5")
 TEXT_MUTED = ("#52525B", "#A1A1AA")
+TEXT_DISABLED = ("#9CA3AF", "#52525B")
 ACCENT_BLUE = ("#2563EB", "#3B9EFF")
 ACCENT_BLUE_HOVER = ("#1D4ED8", "#2589EB")
 PROGRESS_COLOR = ("#10B981", "#34D399")
 PROGRESS_TRACK = ("#E2E8F0", "#2D2D32")
 BTN_SECONDARY = ("#E4E4E7", "#323236")
 BTN_SECONDARY_HOVER = ("#D4D4D8", "#3F3F46")
+BTN_DISABLED_FG = ("#EBECEF", "#26262A")
 
 
 def sanitize_filename(name: str) -> str:
@@ -165,7 +169,9 @@ class MarkItDownApp:
         self.selected_indices: set[int] = set()
         self.row_frames: list[ctk.CTkFrame] = []
         self.theme_buttons: dict[str, ctk.CTkButton] = {}
-        self.current_theme = "System"
+
+        detected_mode = ctk.get_appearance_mode()
+        self.current_theme = detected_mode if detected_mode in ("Dark", "Light") else "Light"
 
         self.dest_var = tk.StringVar()
         self.filename_var = tk.StringVar()
@@ -196,7 +202,7 @@ class MarkItDownApp:
         main_frame = ctk.CTkFrame(self.root, fg_color="transparent")
         main_frame.pack(fill="both", expand=True, padx=22, pady=18)
 
-        # --- Header Row (Source Files & Folders + Custom Theme Switcher) ---
+        # --- Header Row (Source Files & Folders + Dark/Light Theme Switcher) ---
         header_row = ctk.CTkFrame(main_frame, fg_color="transparent")
         header_row.pack(fill="x", pady=(0, 8))
 
@@ -214,11 +220,11 @@ class MarkItDownApp:
         )
         theme_pill.pack(side="right")
 
-        for mode in ("Dark", "Light", "System"):
+        for mode in ("Dark", "Light"):
             btn = ctk.CTkButton(
                 theme_pill,
                 text=mode,
-                width=56,
+                width=58,
                 height=24,
                 corner_radius=6,
                 border_width=0,
@@ -309,7 +315,7 @@ class MarkItDownApp:
             fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             corner_radius=8,
             height=32,
             width=130,
@@ -324,7 +330,7 @@ class MarkItDownApp:
             fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             corner_radius=8,
             height=32,
             width=90,
@@ -361,11 +367,8 @@ class MarkItDownApp:
             dest_row,
             textvariable=self.dest_var,
             placeholder_text="Destination path...",
-            state="disabled",
             height=34,
             corner_radius=8,
-            fg_color=BG_INPUT,
-            border_color=BORDER_SUBTLE,
             font=ctk.CTkFont(size=13),
         )
         self.dest_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
@@ -374,11 +377,9 @@ class MarkItDownApp:
             dest_row,
             text="Browse...",
             command=self._browse_dest,
-            state="disabled",
-            fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             corner_radius=8,
             height=34,
             width=95,
@@ -433,12 +434,12 @@ class MarkItDownApp:
         )
         self.unlimited_depth_chk.pack(side="left", padx=(0, 18))
 
-        ctk.CTkLabel(
+        self.max_depth_label = ctk.CTkLabel(
             depth_row,
             text="Max depth:",
             font=ctk.CTkFont(size=13),
-            text_color=TEXT_PRIMARY,
-        ).pack(side="left", padx=(0, 6))
+        )
+        self.max_depth_label.pack(side="left", padx=(0, 6))
 
         self.depth_minus_btn = ctk.CTkButton(
             depth_row,
@@ -446,12 +447,10 @@ class MarkItDownApp:
             width=28,
             height=28,
             corner_radius=6,
-            fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             command=lambda: self._step_depth(-1),
-            state="disabled",
         )
         self.depth_minus_btn.pack(side="left", padx=(0, 4))
 
@@ -462,9 +461,6 @@ class MarkItDownApp:
             height=28,
             corner_radius=6,
             justify="center",
-            fg_color=BG_INPUT,
-            border_color=BORDER_SUBTLE,
-            state="disabled",
         )
         self.depth_entry.pack(side="left", padx=(0, 4))
 
@@ -474,21 +470,19 @@ class MarkItDownApp:
             width=28,
             height=28,
             corner_radius=6,
-            fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             command=lambda: self._step_depth(1),
-            state="disabled",
         )
         self.depth_plus_btn.pack(side="left", padx=(0, 10))
 
-        ctk.CTkLabel(
+        self.depth_hint_label = ctk.CTkLabel(
             depth_row,
             text="(0 = top level only)",
             font=ctk.CTkFont(size=12),
-            text_color=TEXT_MUTED,
-        ).pack(side="left")
+        )
+        self.depth_hint_label.pack(side="left")
 
         # --- Convert Button ---
         self.convert_btn = ctk.CTkButton(
@@ -535,7 +529,7 @@ class MarkItDownApp:
             fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             corner_radius=8,
             height=32,
             font=ctk.CTkFont(size=13),
@@ -550,7 +544,7 @@ class MarkItDownApp:
             fg_color=BTN_SECONDARY,
             hover_color=BTN_SECONDARY_HOVER,
             text_color=TEXT_PRIMARY,
-            text_color_disabled=TEXT_MUTED,
+            text_color_disabled=TEXT_DISABLED,
             corner_radius=8,
             height=32,
             font=ctk.CTkFont(size=13),
@@ -571,6 +565,10 @@ class MarkItDownApp:
             wrap="word",
         )
         self.log_box.pack(fill="both", expand=True, pady=(0, 10))
+
+        # Apply initial grayed-out states
+        self._toggle_dest_mode()
+        self._toggle_depth_mode()
 
     def _update_theme_buttons(self) -> None:
         for mode, btn in self.theme_buttons.items():
@@ -779,20 +777,57 @@ class MarkItDownApp:
         self.filename_var.set(suggested)
         self._last_auto_filename = suggested
 
+    def _apply_dest_visual_state(self, active: bool) -> None:
+        if active:
+            self.dest_entry.configure(
+                state="normal",
+                fg_color=BG_INPUT,
+                text_color=TEXT_PRIMARY,
+                border_color=BORDER_SUBTLE,
+            )
+            self.dest_btn.configure(state="normal", fg_color=BTN_SECONDARY)
+        else:
+            self.dest_entry.configure(
+                state="disabled",
+                fg_color=BG_INPUT_DISABLED,
+                text_color=TEXT_DISABLED,
+                border_color=BORDER_DISABLED,
+            )
+            self.dest_btn.configure(state="disabled", fg_color=BTN_DISABLED_FG)
+
+    def _apply_depth_visual_state(self, active: bool) -> None:
+        if active:
+            self.max_depth_label.configure(text_color=TEXT_PRIMARY)
+            self.depth_hint_label.configure(text_color=TEXT_MUTED)
+            self.depth_entry.configure(
+                state="normal",
+                fg_color=BG_INPUT,
+                text_color=TEXT_PRIMARY,
+                border_color=BORDER_SUBTLE,
+            )
+            self.depth_minus_btn.configure(state="normal", fg_color=BTN_SECONDARY)
+            self.depth_plus_btn.configure(state="normal", fg_color=BTN_SECONDARY)
+        else:
+            self.max_depth_label.configure(text_color=TEXT_DISABLED)
+            self.depth_hint_label.configure(text_color=TEXT_DISABLED)
+            self.depth_entry.configure(
+                state="disabled",
+                fg_color=BG_INPUT_DISABLED,
+                text_color=TEXT_DISABLED,
+                border_color=BORDER_DISABLED,
+            )
+            self.depth_minus_btn.configure(state="disabled", fg_color=BTN_DISABLED_FG)
+            self.depth_plus_btn.configure(state="disabled", fg_color=BTN_DISABLED_FG)
+
     def _toggle_dest_mode(self) -> None:
         if self.same_parent_var.get():
-            self.dest_entry.configure(state="disabled")
-            self.dest_btn.configure(state="disabled")
+            self._apply_dest_visual_state(False)
             self._update_default_dest()
         else:
-            self.dest_entry.configure(state="normal")
-            self.dest_btn.configure(state="normal")
+            self._apply_dest_visual_state(True)
 
     def _toggle_depth_mode(self) -> None:
-        state = "disabled" if self.unlimited_depth_var.get() else "normal"
-        self.depth_entry.configure(state=state)
-        self.depth_minus_btn.configure(state=state)
-        self.depth_plus_btn.configure(state=state)
+        self._apply_depth_visual_state(not self.unlimited_depth_var.get())
 
     def _browse_dest(self) -> None:
         initial = self.dest_var.get().strip() or get_default_browse_dir()
@@ -823,21 +858,12 @@ class MarkItDownApp:
             text="Convert to Markdown" if enabled else "Converting...",
         )
 
-        if enabled and not self.same_parent_var.get():
-            self.dest_entry.configure(state="normal")
-            self.dest_btn.configure(state="normal")
+        if enabled:
+            self._apply_dest_visual_state(not self.same_parent_var.get())
+            self._apply_depth_visual_state(not self.unlimited_depth_var.get())
         else:
-            self.dest_entry.configure(state="disabled")
-            self.dest_btn.configure(state="disabled")
-
-        if enabled and not self.unlimited_depth_var.get():
-            self.depth_entry.configure(state="normal")
-            self.depth_minus_btn.configure(state="normal")
-            self.depth_plus_btn.configure(state="normal")
-        else:
-            self.depth_entry.configure(state="disabled")
-            self.depth_minus_btn.configure(state="disabled")
-            self.depth_plus_btn.configure(state="disabled")
+            self._apply_dest_visual_state(False)
+            self._apply_depth_visual_state(False)
 
     def _get_output_stem(self, source_items: list[Path]) -> str:
         if len(source_items) == 1:
