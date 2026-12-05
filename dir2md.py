@@ -20,6 +20,10 @@ except ImportError:
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".next", "dist", "build"}
 
+def get_resource_path(relative_path: str) -> Path:
+    base_path = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base_path / relative_path
+
 # --- Color Palette (Light, Dark) ---
 BG_WINDOW = ("#F3F4F6", "#18181B")
 BG_SURFACE = ("#FFFFFF", "#232327")
@@ -164,6 +168,14 @@ class MarkItDownApp:
         self.root.geometry("720x720")
         self.root.minsize(580, 560)
         self.root.configure(fg_color=BG_WINDOW)
+
+        icon_path = get_resource_path("icon.ico")
+        if icon_path.exists():
+            try:
+                self.root.iconbitmap(str(icon_path))
+                self.root.after(250, lambda p=str(icon_path): self.root.iconbitmap(p))
+            except Exception:
+                pass
 
         self.source_items: list[Path] = []
         self.selected_indices: set[int] = set()
