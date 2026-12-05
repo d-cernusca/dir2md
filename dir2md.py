@@ -6,7 +6,8 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, scrolledtext, ttk
+from tkinter import filedialog, messagebox
+import customtkinter as ctk
 from markitdown import MarkItDown, UnsupportedFormatException, FileConversionException
 
 try:
@@ -18,6 +19,22 @@ except ImportError:
     HAS_DND = False
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".next", "dist", "build"}
+
+# --- Color Palette (Light, Dark) ---
+BG_WINDOW = ("#F3F4F6", "#18181B")
+BG_SURFACE = ("#FFFFFF", "#232327")
+BG_INPUT = ("#FFFFFF", "#27272A")
+BG_DROPZONE = ("#F8FAFC", "#1E1E22")
+BG_ROW_SELECTED = ("#DBEAFE", "#1E3A5F")
+BORDER_SUBTLE = ("#D4D4D8", "#3F3F46")
+TEXT_PRIMARY = ("#18181B", "#F4F4F5")
+TEXT_MUTED = ("#52525B", "#A1A1AA")
+ACCENT_BLUE = ("#2563EB", "#3B9EFF")
+ACCENT_BLUE_HOVER = ("#1D4ED8", "#2589EB")
+PROGRESS_COLOR = ("#10B981", "#34D399")
+PROGRESS_TRACK = ("#E2E8F0", "#2D2D32")
+BTN_SECONDARY = ("#E4E4E7", "#323236")
+BTN_SECONDARY_HOVER = ("#D4D4D8", "#3F3F46")
 
 
 def sanitize_filename(name: str) -> str:
@@ -44,8 +61,7 @@ def get_common_parent(paths: list[Path]) -> Path | None:
     if len(paths) == 1:
         return paths[0].parent
     try:
-        common = Path(os.path.commonpath([str(p.parent) for p in paths]))
-        return common
+        return Path(os.path.commonpath([str(p.parent) for p in paths]))
     except ValueError:
         return None
 
@@ -128,14 +144,29 @@ def open_path(path: Path) -> None:
         subprocess.run(["xdg-open", str(path)], check=False)
 
 
+if HAS_DND and TkinterDnD is not None:
+    class AppRoot(ctk.CTk, TkinterDnD.DnDWrapper):
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            super().__init__(*args, **kwargs)
+            self.TkdndVersion = TkinterDnD._require(self)
+else:
+    AppRoot = ctk.CTk
+
+
 class MarkItDownApp:
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: ctk.CTk) -> None:
         self.root = root
         self.root.title("Files & Folders to Markdown Converter")
-        self.root.geometry("680x670")
-        self.root.minsize(560, 580)
+        self.root.geometry("720x720")
+        self.root.minsize(580, 560)
+        self.root.configure(fg_color=BG_WINDOW)
 
         self.source_items: list[Path] = []
+        self.selected_indices: set[int] = set()
+        self.row_frames: list[ctk.CTkFrame] = []
+        self.theme_buttons: dict[str, ctk.CTkButton] = {}
+        self.current_theme = "System"
+
         self.dest_var = tk.StringVar()
         self.filename_var = tk.StringVar()
         self._last_auto_filename = ""
@@ -143,149 +174,510 @@ class MarkItDownApp:
         self.same_parent_var = tk.BooleanVar(value=True)
         self.unlimited_depth_var = tk.BooleanVar(value=True)
         self.depth_var = tk.StringVar(value="1")
-        self.status_var = tk.StringVar(value="Ready. Add files or folders to begin.")
+        self.status_var = tk.StringVar(value="Add files or folders to begin.")
 
         self.last_output_file: Path | None = None
         self.last_output_dir: Path | None = None
         self.is_running = False
 
         self._build_ui()
+        self._register_dnd(self.root)
+
+    def _register_dnd(self, widget: object) -> None:
+        if not (HAS_DND and DND_FILES is not None):
+            return
+        drop_register = getattr(widget, "drop_target_register", None)
+        dnd_bind = getattr(widget, "dnd_bind", None)
+        if drop_register and dnd_bind:
+            drop_register(DND_FILES)
+            dnd_bind("<<Drop>>", self._on_drop)
 
     def _build_ui(self) -> None:
-        main_frame = ttk.Frame(self.root, padding=16)
-        main_frame.pack(fill=tk.BOTH, expand=True)
+        main_frame = ctk.CTkFrame(self.root, fg_color="transparent")
+        main_frame.pack(fill="both", expand=True, padx=22, pady=18)
 
-        # --- Step 1: Source Files & Folders ---
-        ttk.Label(main_frame, text="Step 1: Source Files & Folders", font=("", 10, "bold")).pack(anchor=tk.W)
+        # --- Header Row (Source Files & Folders + Custom Theme Switcher) ---
+        header_row = ctk.CTkFrame(main_frame, fg_color="transparent")
+        header_row.pack(fill="x", pady=(0, 8))
 
-        dnd_hint = (
-            "Drag & drop files or folders into the list below, or use the buttons."
-            if HAS_DND
-            else "Tip: Install 'tkinterdnd2' to enable drag & drop."
+        ctk.CTkLabel(
+            header_row,
+            text="Source Files & Folders",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color=TEXT_PRIMARY,
+        ).pack(side="left")
+
+        theme_pill = ctk.CTkFrame(
+            header_row,
+            fg_color=BTN_SECONDARY,
+            corner_radius=8,
         )
-        ttk.Label(main_frame, text=dnd_hint).pack(anchor=tk.W, pady=(2, 4))
+        theme_pill.pack(side="right")
 
-        list_frame = ttk.Frame(main_frame)
-        list_frame.pack(fill=tk.BOTH, expand=False, pady=(0, 6))
+        for mode in ("Dark", "Light", "System"):
+            btn = ctk.CTkButton(
+                theme_pill,
+                text=mode,
+                width=56,
+                height=24,
+                corner_radius=6,
+                border_width=0,
+                font=ctk.CTkFont(size=12),
+                command=lambda m=mode: self._change_theme(m),
+            )
+            btn.pack(side="left", padx=2, pady=2)
+            self.theme_buttons[mode] = btn
+        self._update_theme_buttons()
 
-        self.source_listbox = tk.Listbox(list_frame, height=5, selectmode=tk.EXTENDED)
-        self.source_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        # --- Dropzone / Item List Container ---
+        self.drop_container = ctk.CTkFrame(
+            main_frame,
+            height=124,
+            corner_radius=12,
+            fg_color=BG_DROPZONE,
+            border_width=2,
+            border_color=BORDER_SUBTLE,
+        )
+        self.drop_container.pack(fill="x", pady=(0, 10))
+        self.drop_container.pack_propagate(False)
 
-        list_scroll = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.source_listbox.yview)
-        list_scroll.pack(side=tk.RIGHT, fill=tk.Y)
-        self.source_listbox.configure(yscrollcommand=list_scroll.set)
+        self.empty_state_frame = ctk.CTkFrame(self.drop_container, fg_color="transparent")
+        self.empty_state_frame.place(relx=0.5, rely=0.5, anchor="center")
 
-        if HAS_DND and DND_FILES is not None:
-            drop_register = getattr(self.source_listbox, "drop_target_register", None)
-            dnd_bind = getattr(self.source_listbox, "dnd_bind", None)
-            if drop_register and dnd_bind:
-                drop_register(DND_FILES)
-                dnd_bind("<<Drop>>", self._on_drop)
+        ctk.CTkLabel(
+            self.empty_state_frame,
+            text="📁",
+            font=ctk.CTkFont(size=26),
+        ).pack(pady=(0, 4))
 
-        btn_row = ttk.Frame(main_frame)
-        btn_row.pack(fill=tk.X, pady=(0, 12))
+        dnd_text = (
+            "Drag & drop files or folders here, or use the buttons below"
+            if HAS_DND
+            else "Use the buttons below to add files or folders (install 'tkinterdnd2' for drag & drop)"
+        )
+        ctk.CTkLabel(
+            self.empty_state_frame,
+            text=dnd_text,
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_MUTED,
+        ).pack()
 
-        self.add_folder_btn = ttk.Button(btn_row, text="Add Folder...", command=self._add_folder)
-        self.add_folder_btn.pack(side=tk.LEFT, padx=(0, 6))
+        self.items_scroll = ctk.CTkScrollableFrame(
+            self.drop_container,
+            fg_color="transparent",
+            corner_radius=8,
+        )
 
-        self.add_files_btn = ttk.Button(btn_row, text="Add Files...", command=self._add_files)
-        self.add_files_btn.pack(side=tk.LEFT, padx=(0, 6))
+        # --- Action Buttons for Sources ---
+        btn_row = ctk.CTkFrame(main_frame, fg_color="transparent")
+        btn_row.pack(fill="x", pady=(0, 14))
 
-        self.remove_btn = ttk.Button(btn_row, text="Remove Selected", command=self._remove_selected)
-        self.remove_btn.pack(side=tk.LEFT, padx=(0, 6))
+        self.add_folder_btn = ctk.CTkButton(
+            btn_row,
+            text="Add Folder",
+            command=self._add_folder,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            text_color="#FFFFFF",
+            text_color_disabled="#FFFFFF",
+            corner_radius=8,
+            height=32,
+            width=110,
+            font=ctk.CTkFont(size=13, weight="bold"),
+        )
+        self.add_folder_btn.pack(side="left", padx=(0, 8))
 
-        self.clear_btn = ttk.Button(btn_row, text="Clear All", command=self._clear_sources)
-        self.clear_btn.pack(side=tk.LEFT)
+        self.add_files_btn = ctk.CTkButton(
+            btn_row,
+            text="Add Files",
+            command=self._add_files,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            text_color="#FFFFFF",
+            text_color_disabled="#FFFFFF",
+            corner_radius=8,
+            height=32,
+            width=105,
+            font=ctk.CTkFont(size=13, weight="bold"),
+        )
+        self.add_files_btn.pack(side="left", padx=(0, 8))
 
-        # --- Step 2: Destination Folder & Filename ---
-        ttk.Label(main_frame, text="Step 2: Destination & Filename", font=("", 10, "bold")).pack(anchor=tk.W)
+        self.remove_btn = ctk.CTkButton(
+            btn_row,
+            text="Remove Selected",
+            command=self._remove_selected,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            corner_radius=8,
+            height=32,
+            width=130,
+            font=ctk.CTkFont(size=13),
+        )
+        self.remove_btn.pack(side="left", padx=(0, 8))
 
-        self.same_parent_chk = ttk.Checkbutton(
+        self.clear_btn = ctk.CTkButton(
+            btn_row,
+            text="Clear All",
+            command=self._clear_sources,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            corner_radius=8,
+            height=32,
+            width=90,
+            font=ctk.CTkFont(size=13),
+        )
+        self.clear_btn.pack(side="left")
+
+        # --- Destination & Filename ---
+        ctk.CTkLabel(
+            main_frame,
+            text="Destination & Filename",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color=TEXT_PRIMARY,
+        ).pack(anchor="w", pady=(0, 6))
+
+        self.same_parent_chk = ctk.CTkCheckBox(
             main_frame,
             text="Save next to source (recommended)",
             variable=self.same_parent_var,
             command=self._toggle_dest_mode,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            checkbox_width=20,
+            checkbox_height=20,
+            corner_radius=5,
+            font=ctk.CTkFont(size=13),
         )
-        self.same_parent_chk.pack(anchor=tk.W, pady=(4, 4))
+        self.same_parent_chk.pack(anchor="w", pady=(0, 8))
 
-        dest_row = ttk.Frame(main_frame)
-        dest_row.pack(fill=tk.X, pady=(0, 6))
+        dest_row = ctk.CTkFrame(main_frame, fg_color="transparent")
+        dest_row.pack(fill="x", pady=(0, 8))
 
-        self.dest_entry = ttk.Entry(dest_row, textvariable=self.dest_var, state="disabled")
-        self.dest_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        self.dest_entry = ctk.CTkEntry(
+            dest_row,
+            textvariable=self.dest_var,
+            placeholder_text="Destination path...",
+            state="disabled",
+            height=34,
+            corner_radius=8,
+            fg_color=BG_INPUT,
+            border_color=BORDER_SUBTLE,
+            font=ctk.CTkFont(size=13),
+        )
+        self.dest_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-        self.dest_btn = ttk.Button(dest_row, text="Browse...", command=self._browse_dest, state="disabled")
-        self.dest_btn.pack(side=tk.RIGHT)
+        self.dest_btn = ctk.CTkButton(
+            dest_row,
+            text="Browse...",
+            command=self._browse_dest,
+            state="disabled",
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            corner_radius=8,
+            height=34,
+            width=95,
+            font=ctk.CTkFont(size=13),
+        )
+        self.dest_btn.pack(side="right")
 
-        name_row = ttk.Frame(main_frame)
-        name_row.pack(fill=tk.X, pady=(0, 12))
+        name_row = ctk.CTkFrame(main_frame, fg_color="transparent")
+        name_row.pack(fill="x", pady=(0, 14))
 
-        ttk.Label(name_row, text="Output filename:").pack(side=tk.LEFT, padx=(0, 8))
+        ctk.CTkLabel(
+            name_row,
+            text="Output filename:",
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_PRIMARY,
+        ).pack(side="left", padx=(0, 10))
 
-        self.filename_entry = ttk.Entry(name_row, textvariable=self.filename_var)
-        self.filename_entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self.filename_entry = ctk.CTkEntry(
+            name_row,
+            textvariable=self.filename_var,
+            placeholder_text="Output filename (e.g. combined.md)",
+            height=34,
+            corner_radius=8,
+            fg_color=BG_INPUT,
+            border_color=BORDER_SUBTLE,
+            font=ctk.CTkFont(size=13),
+        )
+        self.filename_entry.pack(side="left", fill="x", expand=True)
 
-        # --- Step 3: Subfolder Depth ---
-        ttk.Label(main_frame, text="Step 3: Subfolder Depth (for folders)", font=("", 10, "bold")).pack(anchor=tk.W)
+        # --- Subfolder Depth ---
+        ctk.CTkLabel(
+            main_frame,
+            text="Subfolder Depth",
+            font=ctk.CTkFont(size=15, weight="bold"),
+            text_color=TEXT_PRIMARY,
+        ).pack(anchor="w", pady=(0, 6))
 
-        depth_row = ttk.Frame(main_frame)
-        depth_row.pack(fill=tk.X, pady=(4, 14))
+        depth_row = ctk.CTkFrame(main_frame, fg_color="transparent")
+        depth_row.pack(fill="x", pady=(0, 14))
 
-        self.unlimited_depth_chk = ttk.Checkbutton(
+        self.unlimited_depth_chk = ctk.CTkCheckBox(
             depth_row,
             text="All subfolders (unlimited)",
             variable=self.unlimited_depth_var,
             command=self._toggle_depth_mode,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            checkbox_width=20,
+            checkbox_height=20,
+            corner_radius=5,
+            font=ctk.CTkFont(size=13),
         )
-        self.unlimited_depth_chk.pack(side=tk.LEFT, padx=(0, 16))
+        self.unlimited_depth_chk.pack(side="left", padx=(0, 18))
 
-        ttk.Label(depth_row, text="Max depth:").pack(side=tk.LEFT, padx=(0, 6))
-
-        self.depth_spinbox = ttk.Spinbox(
+        ctk.CTkLabel(
             depth_row,
-            from_=0,
-            to=50,
-            width=5,
-            textvariable=self.depth_var,
+            text="Max depth:",
+            font=ctk.CTkFont(size=13),
+            text_color=TEXT_PRIMARY,
+        ).pack(side="left", padx=(0, 6))
+
+        self.depth_minus_btn = ctk.CTkButton(
+            depth_row,
+            text="-",
+            width=28,
+            height=28,
+            corner_radius=6,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            command=lambda: self._step_depth(-1),
             state="disabled",
         )
-        self.depth_spinbox.pack(side=tk.LEFT, padx=(0, 8))
+        self.depth_minus_btn.pack(side="left", padx=(0, 4))
 
-        ttk.Label(depth_row, text="(0 = top level only)").pack(side=tk.LEFT)
+        self.depth_entry = ctk.CTkEntry(
+            depth_row,
+            textvariable=self.depth_var,
+            width=44,
+            height=28,
+            corner_radius=6,
+            justify="center",
+            fg_color=BG_INPUT,
+            border_color=BORDER_SUBTLE,
+            state="disabled",
+        )
+        self.depth_entry.pack(side="left", padx=(0, 4))
+
+        self.depth_plus_btn = ctk.CTkButton(
+            depth_row,
+            text="+",
+            width=28,
+            height=28,
+            corner_radius=6,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            command=lambda: self._step_depth(1),
+            state="disabled",
+        )
+        self.depth_plus_btn.pack(side="left", padx=(0, 10))
+
+        ctk.CTkLabel(
+            depth_row,
+            text="(0 = top level only)",
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_MUTED,
+        ).pack(side="left")
 
         # --- Convert Button ---
-        self.convert_btn = ttk.Button(main_frame, text="Convert to Markdown", command=self._start_conversion)
-        self.convert_btn.pack(fill=tk.X, ipady=4, pady=(0, 12))
+        self.convert_btn = ctk.CTkButton(
+            main_frame,
+            text="Convert to Markdown",
+            command=self._start_conversion,
+            fg_color=ACCENT_BLUE,
+            hover_color=ACCENT_BLUE_HOVER,
+            text_color="#FFFFFF",
+            text_color_disabled="#FFFFFF",
+            corner_radius=8,
+            height=40,
+            font=ctk.CTkFont(size=14, weight="bold"),
+        )
+        self.convert_btn.pack(fill="x", pady=(0, 12))
 
         # --- Progress & Status ---
-        self.progress = ttk.Progressbar(main_frame, mode="determinate")
-        self.progress.pack(fill=tk.X, pady=(0, 4))
+        self.progress = ctk.CTkProgressBar(
+            main_frame,
+            height=10,
+            corner_radius=5,
+            progress_color=PROGRESS_COLOR,
+            fg_color=PROGRESS_TRACK,
+        )
+        self.progress.set(0)
+        self.progress.pack(fill="x", pady=(0, 6))
 
-        ttk.Label(main_frame, textvariable=self.status_var).pack(anchor=tk.W, pady=(0, 8))
+        ctk.CTkLabel(
+            main_frame,
+            textvariable=self.status_var,
+            font=ctk.CTkFont(size=12),
+            text_color=TEXT_MUTED,
+        ).pack(anchor="w", pady=(0, 8))
 
-        # --- Log Output ---
-        self.log_box = scrolledtext.ScrolledText(main_frame, height=8, state="disabled", wrap=tk.WORD)
-        self.log_box.pack(fill=tk.BOTH, expand=True, pady=(0, 12))
+        # --- Post-Conversion Actions (packed bottom-first so they never disappear on resize) ---
+        action_row = ctk.CTkFrame(main_frame, fg_color="transparent")
+        action_row.pack(side="bottom", fill="x")
 
-        # --- Post-Conversion Actions ---
-        action_row = ttk.Frame(main_frame)
-        action_row.pack(fill=tk.X)
-
-        self.open_folder_btn = ttk.Button(
+        self.open_folder_btn = ctk.CTkButton(
             action_row,
             text="Open Output Folder",
             command=self._open_output_folder,
             state="disabled",
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            corner_radius=8,
+            height=32,
+            font=ctk.CTkFont(size=13),
         )
-        self.open_folder_btn.pack(side=tk.LEFT, padx=(0, 8))
+        self.open_folder_btn.pack(side="left", padx=(0, 8))
 
-        self.open_file_btn = ttk.Button(
+        self.open_file_btn = ctk.CTkButton(
             action_row,
             text="Open Markdown File",
             command=self._open_output_file,
             state="disabled",
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            text_color_disabled=TEXT_MUTED,
+            corner_radius=8,
+            height=32,
+            font=ctk.CTkFont(size=13),
         )
-        self.open_file_btn.pack(side=tk.LEFT)
+        self.open_file_btn.pack(side="left")
+
+        # --- Log Output ---
+        self.log_box = ctk.CTkTextbox(
+            main_frame,
+            height=80,
+            corner_radius=10,
+            fg_color=BG_SURFACE,
+            border_width=1,
+            border_color=BORDER_SUBTLE,
+            text_color=TEXT_PRIMARY,
+            font=ctk.CTkFont(size=12),
+            state="disabled",
+            wrap="word",
+        )
+        self.log_box.pack(fill="both", expand=True, pady=(0, 10))
+
+    def _update_theme_buttons(self) -> None:
+        for mode, btn in self.theme_buttons.items():
+            if mode == self.current_theme:
+                btn.configure(
+                    fg_color=ACCENT_BLUE,
+                    hover_color=ACCENT_BLUE_HOVER,
+                    text_color="#FFFFFF",
+                )
+            else:
+                btn.configure(
+                    fg_color="transparent",
+                    hover_color=BTN_SECONDARY_HOVER,
+                    text_color=TEXT_PRIMARY,
+                )
+
+    def _change_theme(self, choice: str) -> None:
+        self.current_theme = choice
+        ctk.set_appearance_mode(choice.lower())
+        self._update_theme_buttons()
+
+    def _step_depth(self, delta: int) -> None:
+        try:
+            current = int(self.depth_var.get().strip())
+        except ValueError:
+            current = 0
+        self.depth_var.set(str(max(0, min(50, current + delta))))
+
+    def _update_idle_status(self) -> None:
+        if self.is_running:
+            return
+        if not self.source_items:
+            self.status_var.set("Add files or folders to begin.")
+        else:
+            self.status_var.set(f"{len(self.source_items)} item(s) selected. Ready to convert.")
+
+    def _refresh_source_list(self) -> None:
+        for frame in self.row_frames:
+            frame.destroy()
+        self.row_frames.clear()
+
+        if not self.source_items:
+            self.items_scroll.pack_forget()
+            self.empty_state_frame.place(relx=0.5, rely=0.5, anchor="center")
+            return
+
+        self.empty_state_frame.place_forget()
+        self.items_scroll.pack(fill="both", expand=True, padx=6, pady=6)
+
+        for idx, path in enumerate(self.source_items):
+            is_selected = idx in self.selected_indices
+            row_bg = BG_ROW_SELECTED if is_selected else BG_SURFACE
+
+            row = ctk.CTkFrame(self.items_scroll, fg_color=row_bg, corner_radius=6, height=30)
+            row.pack(fill="x", pady=2, padx=2)
+            self.row_frames.append(row)
+
+            badge_text = "FOLDER" if path.is_dir() else "FILE"
+            badge_color = ACCENT_BLUE if path.is_dir() else BTN_SECONDARY
+            badge_text_color = "#FFFFFF" if path.is_dir() else TEXT_PRIMARY
+
+            badge = ctk.CTkLabel(
+                row,
+                text=badge_text,
+                width=54,
+                height=20,
+                corner_radius=4,
+                fg_color=badge_color,
+                text_color=badge_text_color,
+                font=ctk.CTkFont(size=10, weight="bold"),
+            )
+            badge.pack(side="left", padx=(6, 8), pady=4)
+
+            path_lbl = ctk.CTkLabel(
+                row,
+                text=str(path),
+                anchor="w",
+                font=ctk.CTkFont(size=12),
+                text_color=TEXT_PRIMARY,
+            )
+            path_lbl.pack(side="left", fill="x", expand=True, pady=4)
+
+            remove_one_btn = ctk.CTkButton(
+                row,
+                text="✕",
+                width=24,
+                height=22,
+                corner_radius=4,
+                fg_color="transparent",
+                hover_color=BTN_SECONDARY_HOVER,
+                text_color=TEXT_MUTED,
+                font=ctk.CTkFont(size=12),
+                command=lambda i=idx: self._remove_single(i),
+            )
+            remove_one_btn.pack(side="right", padx=(4, 4))
+
+            for w in (row, badge, path_lbl):
+                w.bind("<Button-1>", lambda _e, i=idx: self._toggle_row_selection(i))
+
+    def _toggle_row_selection(self, idx: int) -> None:
+        if self.is_running:
+            return
+        if idx in self.selected_indices:
+            self.selected_indices.remove(idx)
+        else:
+            self.selected_indices.add(idx)
+        self._refresh_source_list()
 
     def _add_paths(self, paths: list[Path]) -> None:
         existing = {p.resolve() for p in self.source_items}
@@ -299,13 +691,13 @@ class MarkItDownApp:
                 continue
             existing.add(resolved)
             self.source_items.append(p)
-            prefix = "[Folder]" if p.is_dir() else "[File]"
-            self.source_listbox.insert(tk.END, f"{prefix} {p}")
             added += 1
 
         if added > 0:
+            self._refresh_source_list()
             self._update_default_dest()
             self._update_default_filename()
+            self._update_idle_status()
 
     def _on_drop(self, event: tk.Event) -> None:
         if self.is_running:
@@ -334,19 +726,35 @@ class MarkItDownApp:
         if selected:
             self._add_paths([Path(p) for p in selected])
 
-    def _remove_selected(self) -> None:
-        selection = list(self.source_listbox.curselection())
-        for idx in reversed(selection):
-            self.source_listbox.delete(idx)
-            del self.source_items[idx]
+    def _remove_single(self, idx: int) -> None:
+        if self.is_running or idx >= len(self.source_items):
+            return
+        del self.source_items[idx]
+        self.selected_indices.clear()
+        self._refresh_source_list()
         self._update_default_dest()
         self._update_default_filename()
+        self._update_idle_status()
+
+    def _remove_selected(self) -> None:
+        if not self.selected_indices:
+            return
+        for idx in sorted(self.selected_indices, reverse=True):
+            if idx < len(self.source_items):
+                del self.source_items[idx]
+        self.selected_indices.clear()
+        self._refresh_source_list()
+        self._update_default_dest()
+        self._update_default_filename()
+        self._update_idle_status()
 
     def _clear_sources(self) -> None:
-        self.source_listbox.delete(0, tk.END)
         self.source_items.clear()
+        self.selected_indices.clear()
+        self._refresh_source_list()
         self._update_default_dest()
         self._update_default_filename()
+        self._update_idle_status()
 
     def _update_default_dest(self) -> None:
         if not self.same_parent_var.get():
@@ -381,10 +789,10 @@ class MarkItDownApp:
             self.dest_btn.configure(state="normal")
 
     def _toggle_depth_mode(self) -> None:
-        if self.unlimited_depth_var.get():
-            self.depth_spinbox.configure(state="disabled")
-        else:
-            self.depth_spinbox.configure(state="normal")
+        state = "disabled" if self.unlimited_depth_var.get() else "normal"
+        self.depth_entry.configure(state=state)
+        self.depth_minus_btn.configure(state=state)
+        self.depth_plus_btn.configure(state=state)
 
     def _browse_dest(self) -> None:
         initial = self.dest_var.get().strip() or get_default_browse_dir()
@@ -397,13 +805,12 @@ class MarkItDownApp:
 
     def _append_log(self, message: str) -> None:
         self.log_box.configure(state="normal")
-        self.log_box.insert(tk.END, message + "\n")
-        self.log_box.see(tk.END)
+        self.log_box.insert("end", message + "\n")
+        self.log_box.see("end")
         self.log_box.configure(state="disabled")
 
     def _set_controls_enabled(self, enabled: bool) -> None:
         state = "normal" if enabled else "disabled"
-        self.source_listbox.configure(state=state)
         self.add_folder_btn.configure(state=state)
         self.add_files_btn.configure(state=state)
         self.remove_btn.configure(state=state)
@@ -411,7 +818,10 @@ class MarkItDownApp:
         self.same_parent_chk.configure(state=state)
         self.filename_entry.configure(state=state)
         self.unlimited_depth_chk.configure(state=state)
-        self.convert_btn.configure(state=state)
+        self.convert_btn.configure(
+            state=state,
+            text="Convert to Markdown" if enabled else "Converting...",
+        )
 
         if enabled and not self.same_parent_var.get():
             self.dest_entry.configure(state="normal")
@@ -421,9 +831,13 @@ class MarkItDownApp:
             self.dest_btn.configure(state="disabled")
 
         if enabled and not self.unlimited_depth_var.get():
-            self.depth_spinbox.configure(state="normal")
+            self.depth_entry.configure(state="normal")
+            self.depth_minus_btn.configure(state="normal")
+            self.depth_plus_btn.configure(state="normal")
         else:
-            self.depth_spinbox.configure(state="disabled")
+            self.depth_entry.configure(state="disabled")
+            self.depth_minus_btn.configure(state="disabled")
+            self.depth_plus_btn.configure(state="disabled")
 
     def _get_output_stem(self, source_items: list[Path]) -> str:
         if len(source_items) == 1:
@@ -474,10 +888,10 @@ class MarkItDownApp:
         self._set_controls_enabled(False)
 
         self.log_box.configure(state="normal")
-        self.log_box.delete("1.0", tk.END)
+        self.log_box.delete("1.0", "end")
         self.log_box.configure(state="disabled")
 
-        self.progress.configure(value=0, maximum=100)
+        self.progress.set(0)
         self.status_var.set("Scanning files...")
 
         worker = threading.Thread(
@@ -583,7 +997,7 @@ class MarkItDownApp:
             self.root.after(0, lambda err=e: self._finish_error(str(err)))
 
     def _update_progress(self, current: int, total: int, status_text: str) -> None:
-        self.progress.configure(maximum=total, value=current)
+        self.progress.set(current / total if total > 0 else 0)
         self.status_var.set(status_text)
 
     def _finish_empty(self) -> None:
@@ -621,7 +1035,9 @@ class MarkItDownApp:
 
 
 def main() -> None:
-    root = TkinterDnD.Tk() if (HAS_DND and TkinterDnD is not None) else tk.Tk()
+    ctk.set_appearance_mode("system")
+    ctk.set_default_color_theme("blue")
+    root = AppRoot()
     MarkItDownApp(root)
     root.mainloop()
 
