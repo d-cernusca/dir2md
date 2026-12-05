@@ -1,0 +1,422 @@
+PyJWT
+2.15.1
+MIT
+AUTHORS.rst
+UNKNOWN
+
+SpeechRecognition
+3.18.0
+BSD-3-Clause
+LICENSE-FLAC.txt
+UNKNOWN
+
+altgraph
+0.17.5
+MIT; MIT License
+LICENSE
+UNKNOWN
+
+annotated-types
+0.8.0
+MIT
+LICENSE
+UNKNOWN
+
+anyio
+4.16.0
+MIT
+LICENSE
+UNKNOWN
+
+audioop-lts
+0.2.2
+PSF-2.0
+LICENSE
+UNKNOWN
+
+azure-ai-documentintelligence
+1.0.2
+MIT License
+LICENSE
+UNKNOWN
+
+azure-core
+1.41.0
+MIT
+LICENSE
+UNKNOWN
+
+azure-identity
+1.27.0
+MIT
+LICENSE
+UNKNOWN
+
+beautifulsoup4
+4.15.0
+MIT License
+AUTHORS
+UNKNOWN
+
+certifi
+2026.11.20
+MPL-2.0; Mozilla Public License 2.0 (MPL 2.0)
+LICENSE
+UNKNOWN
+
+cffi
+2.1.1
+MIT-0
+LICENSE
+UNKNOWN
+
+charset-normalizer
+3.5.3
+MIT
+LICENSE
+UNKNOWN
+
+cobble
+0.1.4
+BSD License
+UNKNOWN
+UNKNOWN
+
+cryptography
+50.0.2
+Apache-2.0 OR BSD-3-Clause
+LICENSE
+UNKNOWN
+
+customtkinter
+6.0.0
+Creative Commons Zero v1.0 Universal; MIT License
+LICENSE
+UNKNOWN
+
+darkdetect
+0.8.0
+BSD License; BSD-3-Clause
+LICENSE
+UNKNOWN
+
+defusedxml
+0.7.1
+PSFL; Python Software Foundation License
+UNKNOWN
+UNKNOWN
+
+et_xmlfile
+2.0.0
+MIT; MIT License
+AUTHORS.txt
+UNKNOWN
+
+h11
+0.16.0
+MIT; MIT License
+LICENSE.txt
+UNKNOWN
+
+httpcore2
+2.16.2
+BSD-3-Clause
+LICENSE.md
+UNKNOWN
+
+httpx2
+2.16.2
+BSD-3-Clause
+LICENSE.md
+UNKNOWN
+
+idna
+3.20
+BSD-3-Clause
+LICENSE.md
+UNKNOWN
+
+isodate
+0.7.2
+BSD License; Copyright (c) 2021, Hugo van Kemenade and contributors
+Copyright (c) 2009-2018, Gerhard Weis and contributors
+Copyright (c) 2009, Gerhard Weis
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the <organization> nor the
+      names of its contributors may be used to endorse or promote products
+      derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL <COPYRIGHT HOLDER> BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+LICENSE
+UNKNOWN
+
+jiter
+0.19.0
+MIT
+LICENSE
+UNKNOWN
+
+lxml
+6.2.0
+BSD-3-Clause
+LICENSE.txt
+UNKNOWN
+
+mammoth
+1.13.0
+BSD License; BSD-2-Clause
+LICENSE
+UNKNOWN
+
+markdownify
+1.2.4
+MIT License
+LICENSE
+UNKNOWN
+
+markitdown
+0.0.2
+MIT
+LICENSE
+UNKNOWN
+
+msal
+1.39.0
+MIT; MIT License
+LICENSE
+UNKNOWN
+
+msal-extensions
+1.3.1
+MIT License
+LICENSE
+UNKNOWN
+
+numpy
+2.5.5
+BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+LICENSE.txt
+UNKNOWN
+
+olefile
+0.47
+BSD; BSD License
+UNKNOWN
+UNKNOWN
+
+openai
+3.60.0
+Apache-2.0
+LICENSE
+UNKNOWN
+
+openpyxl
+3.1.5
+MIT; MIT License
+LICENCE.rst
+UNKNOWN
+
+packaging
+26.4
+Apache-2.0 OR BSD-2-Clause
+LICENSE
+UNKNOWN
+
+pandas
+3.1.1
+BSD-3-Clause
+LICENSE
+UNKNOWN
+
+pathvalidate
+3.3.1
+MIT License
+LICENSE
+UNKNOWN
+
+pdfminer.six
+20260107
+MIT
+LICENSE
+UNKNOWN
+
+pefile
+2024.8.26
+MIT
+LICENSE
+UNKNOWN
+
+pillow
+13.0.0
+MIT-CMU
+LICENSE
+UNKNOWN
+
+puremagic
+2.3.0
+MIT
+LICENSE
+UNKNOWN
+
+pycparser
+3.12
+BSD-3-Clause
+LICENSE
+UNKNOWN
+
+pydantic
+2.14.4
+MIT
+LICENSE
+UNKNOWN
+
+pydantic_core
+2.50.5
+MIT
+LICENSE
+UNKNOWN
+
+pydub
+0.25.1
+MIT; MIT License
+UNKNOWN
+UNKNOWN
+
+pyinstaller
+6.22.3
+GNU General Public License v2 (GPLv2); GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (including commercial ones)
+COPYING.txt
+UNKNOWN
+
+pyinstaller-hooks-contrib
+2026.10
+Apache Software License; GNU General Public License v2 (GPLv2)
+LICENSE
+UNKNOWN
+
+python-dateutil
+4.0.0
+BSD-3-Clause
+AUTHORS.md
+UNKNOWN
+
+python-pptx
+1.0.2
+MIT; MIT License
+LICENSE
+UNKNOWN
+
+pywin32-ctypes
+0.2.3
+BSD-3-Clause
+UNKNOWN
+UNKNOWN
+
+requests
+2.34.2
+Apache Software License; Apache-2.0
+LICENSE
+UNKNOWN
+
+setuptools
+84.2.1
+MIT
+LICENSE
+UNKNOWN
+
+sniffio
+1.3.1
+Apache Software License; MIT License; MIT OR Apache-2.0
+LICENSE
+UNKNOWN
+
+soupsieve
+4.1.3
+MIT
+LICENSE.md
+UNKNOWN
+
+standard-aifc
+3.13.0
+PSF-2.0; Python Software Foundation License
+LICENSE
+UNKNOWN
+
+standard-chunk
+3.13.0
+PSF-2.0; Python Software Foundation License
+LICENSE
+UNKNOWN
+
+tkinterdnd2
+0.7.0
+MIT License
+LICENSE
+UNKNOWN
+
+truststore
+0.10.5
+MIT
+LICENSE
+UNKNOWN
+
+typing-inspection
+0.4.5
+MIT
+LICENSE
+UNKNOWN
+
+typing_extensions
+4.16.0
+PSF-2.0
+LICENSE
+UNKNOWN
+
+tzdata
+2026.6
+Apache-2.0
+LICENSE
+UNKNOWN
+
+urllib3
+2.8.0
+MIT
+LICENSE.txt
+UNKNOWN
+
+xlrd
+2.0.2
+BSD; BSD License
+LICENSE
+UNKNOWN
+
+xlsxwriter
+3.3.4
+BSD-2-Clause
+LICENSE.txt
+UNKNOWN
+
+youtube-transcript-api
+1.2.5
+MIT; MIT License
+LICENSE
+UNKNOWN
+
