@@ -30,9 +30,26 @@ def get_unique_output_path(output_dir: Path, base_stem: str, suffix: str = ".md"
         counter += 1
 
 
-def should_skip(file_path: Path, root_dir: Path) -> bool:
-    rel_parts = file_path.relative_to(root_dir).parts
-    return any(part in SKIP_DIRS for part in rel_parts)
+def collect_files(root_dir: Path, max_depth: int | None) -> list[Path]:
+    collected: list[Path] = []
+
+    def _walk(current_dir: Path, current_depth: int) -> None:
+        try:
+            entries = sorted(current_dir.iterdir(), key=lambda p: p.name.lower())
+        except PermissionError:
+            return
+
+        for entry in entries:
+            if entry.is_file():
+                collected.append(entry)
+            elif entry.is_dir():
+                if entry.name in SKIP_DIRS:
+                    continue
+                if max_depth is None or current_depth < max_depth:
+                    _walk(entry, current_depth + 1)
+
+    _walk(root_dir, 0)
+    return collected
 
 
 def get_default_browse_dir() -> str:
@@ -55,12 +72,14 @@ class MarkItDownApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("Folder to Markdown Converter")
-        self.root.geometry("640x480")
-        self.root.minsize(540, 420)
+        self.root.geometry("640x540")
+        self.root.minsize(540, 470)
 
         self.source_var = tk.StringVar()
         self.dest_var = tk.StringVar()
         self.same_parent_var = tk.BooleanVar(value=True)
+        self.unlimited_depth_var = tk.BooleanVar(value=True)
+        self.depth_var = tk.StringVar(value="1")
         self.status_var = tk.StringVar(value="Ready. Please select a source folder.")
 
         self.last_output_file: Path | None = None
@@ -74,7 +93,7 @@ class MarkItDownApp:
         main_frame = ttk.Frame(self.root, padding=16)
         main_frame.pack(fill=tk.BOTH, expand=True)
 
-        # --- Source Folder ---
+        # --- Step 1: Source Folder ---
         ttk.Label(main_frame, text="Step 1: Source Folder", font=("", 10, "bold")).pack(anchor=tk.W)
         source_row = ttk.Frame(main_frame)
         source_row.pack(fill=tk.X, pady=(4, 12))
@@ -85,7 +104,7 @@ class MarkItDownApp:
         self.source_btn = ttk.Button(source_row, text="Browse...", command=self._browse_source)
         self.source_btn.pack(side=tk.RIGHT)
 
-        # --- Destination Folder ---
+        # --- Step 2: Destination Folder ---
         ttk.Label(main_frame, text="Step 2: Destination Folder", font=("", 10, "bold")).pack(anchor=tk.W)
 
         self.same_parent_chk = ttk.Checkbutton(
@@ -97,13 +116,41 @@ class MarkItDownApp:
         self.same_parent_chk.pack(anchor=tk.W, pady=(4, 4))
 
         dest_row = ttk.Frame(main_frame)
-        dest_row.pack(fill=tk.X, pady=(0, 14))
+        dest_row.pack(fill=tk.X, pady=(0, 12))
 
         self.dest_entry = ttk.Entry(dest_row, textvariable=self.dest_var, state="disabled")
         self.dest_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
 
         self.dest_btn = ttk.Button(dest_row, text="Browse...", command=self._browse_dest, state="disabled")
         self.dest_btn.pack(side=tk.RIGHT)
+
+        # --- Step 3: Subfolder Depth ---
+        ttk.Label(main_frame, text="Step 3: Subfolder Depth", font=("", 10, "bold")).pack(anchor=tk.W)
+
+        depth_row = ttk.Frame(main_frame)
+        depth_row.pack(fill=tk.X, pady=(4, 14))
+
+        self.unlimited_depth_chk = ttk.Checkbutton(
+            depth_row,
+            text="All subfolders (unlimited)",
+            variable=self.unlimited_depth_var,
+            command=self._toggle_depth_mode,
+        )
+        self.unlimited_depth_chk.pack(side=tk.LEFT, padx=(0, 16))
+
+        ttk.Label(depth_row, text="Max depth:").pack(side=tk.LEFT, padx=(0, 6))
+
+        self.depth_spinbox = ttk.Spinbox(
+            depth_row,
+            from_=0,
+            to=50,
+            width=5,
+            textvariable=self.depth_var,
+            state="disabled",
+        )
+        self.depth_spinbox.pack(side=tk.LEFT, padx=(0, 8))
+
+        ttk.Label(depth_row, text="(0 = selected folder only)").pack(side=tk.LEFT)
 
         # --- Convert Button ---
         self.convert_btn = ttk.Button(main_frame, text="Convert to Markdown", command=self._start_conversion)
@@ -116,7 +163,7 @@ class MarkItDownApp:
         ttk.Label(main_frame, textvariable=self.status_var).pack(anchor=tk.W, pady=(0, 8))
 
         # --- Log Output ---
-        self.log_box = scrolledtext.ScrolledText(main_frame, height=10, state="disabled", wrap=tk.WORD)
+        self.log_box = scrolledtext.ScrolledText(main_frame, height=9, state="disabled", wrap=tk.WORD)
         self.log_box.pack(fill=tk.BOTH, expand=True, pady=(0, 12))
 
         # --- Post-Conversion Actions ---
@@ -153,6 +200,12 @@ class MarkItDownApp:
             self.dest_entry.configure(state="normal")
             self.dest_btn.configure(state="normal")
 
+    def _toggle_depth_mode(self) -> None:
+        if self.unlimited_depth_var.get():
+            self.depth_spinbox.configure(state="disabled")
+        else:
+            self.depth_spinbox.configure(state="normal")
+
     def _browse_source(self) -> None:
         initial = self.source_var.get().strip() or get_default_browse_dir()
         selected = filedialog.askdirectory(
@@ -182,6 +235,7 @@ class MarkItDownApp:
         self.source_entry.configure(state=state)
         self.source_btn.configure(state=state)
         self.same_parent_chk.configure(state=state)
+        self.unlimited_depth_chk.configure(state=state)
         self.convert_btn.configure(state=state)
 
         if enabled and not self.same_parent_var.get():
@@ -190,6 +244,11 @@ class MarkItDownApp:
         else:
             self.dest_entry.configure(state="disabled")
             self.dest_btn.configure(state="disabled")
+
+        if enabled and not self.unlimited_depth_var.get():
+            self.depth_spinbox.configure(state="normal")
+        else:
+            self.depth_spinbox.configure(state="disabled")
 
     def _start_conversion(self) -> None:
         if self.is_running:
@@ -211,6 +270,16 @@ class MarkItDownApp:
             messagebox.showerror("Missing Output", "Please select a destination folder.")
             return
 
+        max_depth: int | None = None
+        if not self.unlimited_depth_var.get():
+            try:
+                max_depth = int(self.depth_var.get().strip())
+                if max_depth < 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showerror("Invalid Depth", "Max depth must be a whole number (0 or greater).")
+                return
+
         output_dir = Path(dst_text)
 
         self.is_running = True
@@ -229,18 +298,14 @@ class MarkItDownApp:
 
         worker = threading.Thread(
             target=self._run_conversion,
-            args=(input_dir, output_dir),
+            args=(input_dir, output_dir, max_depth),
             daemon=True,
         )
         worker.start()
 
-    def _run_conversion(self, input_dir: Path, output_dir: Path) -> None:
+    def _run_conversion(self, input_dir: Path, output_dir: Path, max_depth: int | None) -> None:
         try:
-            files_to_process = [
-                file_path
-                for file_path in sorted(input_dir.rglob("*"))
-                if file_path.is_file() and not should_skip(file_path, input_dir)
-            ]
+            files_to_process = collect_files(input_dir, max_depth)
 
             total = len(files_to_process)
             if total == 0:
@@ -271,6 +336,7 @@ class MarkItDownApp:
                     failed_entries.append((rel_path, str(e)))
                     self.root.after(0, lambda p=rel_path, err=e: self._append_log(f"Skipped/Error ({p}): {err}"))
 
+            depth_label = "Unlimited" if max_depth is None else str(max_depth)
             guide_lines = [
                 f"# Combined Overview: {input_dir.name}",
                 "",
@@ -285,6 +351,7 @@ class MarkItDownApp:
                 "### Export Summary",
                 f"- **Source Folder:** `{input_dir}`",
                 f"- **Combined File:** `{combined_path.name}`",
+                f"- **Max Subfolder Depth:** {depth_label}",
                 f"- **Generated At:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
                 f"- **Successfully Converted:** {len(converted_entries)} file(s)",
                 f"- **Failed:** {len(failed_entries)} file(s)",
